@@ -1,0 +1,2044 @@
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LocalPlayer = Players.LocalPlayer
+local PlaceId = game.PlaceId
+
+-- COMPLETE CLEANUP ON RE-EXECUTE
+print("🔄 Cleaning up old script...")
+
+-- Stop old script flag
+if getgenv().GunDevilFinderRunning then
+    getgenv().GunDevilFinderRunning = false
+end
+
+-- Disconnect all connections
+if getgenv().TPConnection then
+    pcall(function() getgenv().TPConnection:Disconnect() end)
+    getgenv().TPConnection = nil
+end
+
+if getgenv().AutoTPBehindConnection then
+    pcall(function() getgenv().AutoTPBehindConnection:Disconnect() end)
+    getgenv().AutoTPBehindConnection = nil
+end
+
+if getgenv().AutoTPBelowConnection then
+    pcall(function() getgenv().AutoTPBelowConnection:Disconnect() end)
+    getgenv().AutoTPBelowConnection = nil
+end
+
+-- Stop all auto features
+if getgenv().AutoTPEnabled then
+    getgenv().AutoTPEnabled = false
+end
+
+if getgenv().AutoTPBehindEnabled then
+    getgenv().AutoTPBehindEnabled = false
+end
+
+if getgenv().AutoTPBelowEnabled then
+    getgenv().AutoTPBelowEnabled = false
+end
+
+if getgenv().IsHopping then
+    getgenv().IsHopping = false
+end
+
+if getgenv().WeaponSwitchEnabled then
+    getgenv().WeaponSwitchEnabled = false
+end
+
+if getgenv().TutorialRunning then
+    getgenv().TutorialRunning = false
+end
+
+-- Destroy old UI
+if getgenv().GunDevilFinderUI then
+    pcall(function()
+        getgenv().GunDevilFinderUI:Destroy()
+    end)
+    getgenv().GunDevilFinderUI = nil
+end
+
+-- Wait for cleanup to complete
+task.wait(0.5)
+
+print("⭐ Ngô Quang Nam - Gun Devil Finder ⭐")
+print("⏳ Waiting 5 seconds for game to load...")
+task.wait(1)
+print("✅ Starting script...")
+
+-- UI Library
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "⭐ Ngô Quang Nam ⭐",
+    LoadingTitle = "⭐ Ngô Quang Nam Hub ⭐",
+    LoadingSubtitle = "Gun Devil Finder Loading...",
+    ConfigurationSaving = {
+        Enabled = false,
+        FolderName = nil,
+        FileName = "NgoQuangNam_GunDevil"
+    },
+    Discord = {
+        Enabled = false,
+        Invite = "",
+        RememberJoins = true
+    },
+    KeySystem = false,
+    KeySettings = {
+        Title = "⭐ Ngô Quang Nam ⭐",
+        Subtitle = "Key System",
+        Note = "No Key Required",
+        FileName = "NgoQuangNamKey",
+        SaveKey = false,
+        GrabKeyFromSite = false,
+        Key = {""}
+    }
+})
+
+getgenv().GunDevilFinderUI = Window
+getgenv().GunDevilFinderRunning = true
+
+local MainTab = Window:CreateTab("🏠 Main", 4483362458)
+local PlayersTab = Window:CreateTab("👥 Players", 4483362458)
+local BossGunTab = Window:CreateTab("🎯 Boss & Gun", 4483362458)
+local TeleportTab = Window:CreateTab("🌟 Teleport", 4483362458)
+local ServerTab = Window:CreateTab("🌐 Servers", 4483362458)
+local WeaponTab = Window:CreateTab("⚔️ Weapon", 4483362458)
+local AutoTutorialTab = Window:CreateTab("📚 AutoTutorial", 4483362458)
+local SettingsTab = Window:CreateTab("⚙️ Settings", 4483345998)
+
+-- Variables
+local IsHopping = false
+local FoundServers = {}
+local BlacklistedServers = {}
+local ServerHistory = {}
+local CurrentJobId = game.JobId
+local GunDevilInServer = false
+local AcceptChangeButton = nil
+local ServerDropdown = nil
+local AutoTPEnabled = false
+local TPConnection = nil
+local SelectedPlayerName = nil
+local SelectedPlayerLabel = nil
+local CurrentPlayerList = {}
+local SelectedPlayerIndex = 1
+local AutoTPBehindEnabled = false
+local AutoTPBehindConnection = nil
+local AutoTPBelowEnabled = false
+local AutoTPBelowConnection = nil
+local PlayerButtonsContainer = {}
+
+-- AutoTutorial Variables
+local TutorialRunning = false
+local SelectedDivision = 1
+
+-- WEAPON SWITCHING VARIABLES
+local CurrentWeapon = "Kasaka"
+local WeaponSwitchEnabled = false
+local WeaponStatusLabel = nil
+
+local WeaponIDs = {
+    Kasaka = "44704e91-ff1b-4ab6-9503-d191d3d75b18",
+    Nail = "fea1f19b-b3b7-472f-907e-1b5d3574908c"
+}
+
+-- DEFAULT SETTINGS
+local DefaultSettings = {
+    AutoHop = false,
+    SaveFoundServers = true,
+    TeleportDelay = 3,
+    AutoAcceptChange = false,
+    AutoSaveHistory = true,
+    AutoTP = false,
+    TPPosition = {X = -2495, Y = 5, Z = -872},
+    AutoTPBehind = false,
+    WeaponSwitch = false,
+    WeaponIDs = {
+        Kasaka = "44704e91-ff1b-4ab6-9503-d191d3d75b18",
+        Nail = "fea1f19b-b3b7-472f-907e-1b5d3574908c"
+    },
+    TutorialDivision = 1
+}
+
+local Settings = {}
+for k, v in pairs(DefaultSettings) do
+    Settings[k] = v
+end
+
+-- Helper function to convert TPPosition table to Vector3
+local function GetTPVector3()
+    if Settings.TPPosition then
+        return Vector3.new(
+            tonumber(Settings.TPPosition.X) or -2495,
+            tonumber(Settings.TPPosition.Y) or 5,
+            tonumber(Settings.TPPosition.Z) or -872
+        )
+    end
+    return Vector3.new(-2495, 5, -872)
+end
+
+local function SetTPVector3(vec3)
+    Settings.TPPosition = {
+        X = vec3.X,
+        Y = vec3.Y,
+        Z = vec3.Z
+    }
+end
+
+-- WEAPON SWITCH FUNCTIONS
+local function EquipWeapon(weaponName)
+    local success = pcall(function()
+        local itemName = ""
+        if weaponName == "Kasaka" then
+            itemName = "Kasaka's Fangs"
+        elseif weaponName == "Nail" then
+            itemName = "Nail Sword"
+        else
+            return false
+        end
+        
+        local args = {
+            "UpdateEquipmentSlot",
+            {
+                ID = Settings.WeaponIDs[weaponName] or WeaponIDs[weaponName],
+                Item = itemName,
+                Slot = "PrimaryWeapon"
+            }
+        }
+        
+        game:GetService("ReplicatedStorage"):WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteFunction"):InvokeServer(unpack(args))
+        return true
+    end)
+    
+    return success
+end
+
+local function ToggleWeapon()
+    if not WeaponSwitchEnabled then return end
+    
+    if CurrentWeapon == "Kasaka" then
+        if EquipWeapon("Nail") then
+            CurrentWeapon = "Nail"
+            if WeaponStatusLabel then
+                WeaponStatusLabel:Set("⚔️ Current Weapon: Nail Sword")
+            end
+            Rayfield:Notify({
+                Title = "⚔️ Weapon Switched",
+                Content = "→ Nail Sword",
+                Duration = 1.5,
+                Image = 4483362458
+            })
+        end
+    else
+        if EquipWeapon("Kasaka") then
+            CurrentWeapon = "Kasaka"
+            if WeaponStatusLabel then
+                WeaponStatusLabel:Set("⚔️ Current Weapon: Kasaka's Fangs")
+            end
+            Rayfield:Notify({
+                Title = "⚔️ Weapon Switched",
+                Content = "→ Kasaka's Fangs",
+                Duration = 1.5,
+                Image = 4483362458
+            })
+        end
+    end
+end
+
+-- AUTO TUTORIAL FUNCTIONS
+local function TalkToKintoki()
+    local args = {
+        "Event",
+        {
+            Name = "TalkToKintoki"
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args))
+end
+
+local function DoMission1(divisionNum)
+    local args = {
+        "Event",
+        {
+            Name = "TalkToDivisionCaptain",
+            Args = divisionNum
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args))
+end
+
+local function CompleteMission1()
+    local args = {
+        "Event",
+        {
+            Name = "CheckQuest",
+            Args = "The Induction: Part 2"
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args))
+end
+
+local function DoMission2()
+    -- Open Inventory
+    local args1 = {
+        "Event",
+        {
+            Name = "Induction",
+            Args = {
+                Objective = "OpenInventory"
+            }
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args1))
+    
+    task.wait(0.5)
+    
+    -- Open Skill Tree
+    local args2 = {
+        "Event",
+        {
+            Name = "Induction",
+            Args = {
+                Objective = "OpenSkillTree"
+            }
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args2))
+    
+    task.wait(0.5)
+    
+    -- Open Phone
+    local args3 = {
+        "Event",
+        {
+            Name = "Induction",
+            Args = {
+                Objective = "PhoneOpened"
+            }
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args3))
+end
+
+local function CompleteMission2()
+    local args = {
+        "Event",
+        {
+            Name = "CheckQuest",
+            Args = "The Induction: Part 3"
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args))
+end
+
+local function DoMission3()
+    local args = {
+        "Event",
+        {
+            Name = "GetQuest",
+            Args = "Fiend Guide: Part 1"
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args))
+end
+
+local function CompleteMission3()
+    -- Fire CheckQuest
+    local args1 = {
+        "Event",
+        {
+            Name = "CheckQuest",
+            Args = "The Induction: Part 4 (Fiend)"
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args1))
+    
+    task.wait(0.5)
+    
+    -- Fire StarterDevilHunter_ChoseFist
+    local args2 = {
+        "Event",
+        {
+            Name = "StarterDevilHunter_ChoseFist"
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args2))
+end
+
+local function JoinDivision(divisionNum)
+    local args = {
+        "Event",
+        {
+            Name = "JoinDivision",
+            Args = divisionNum
+        }
+    }
+    ReplicatedStorage:WaitForChild("Files"):WaitForChild("Framework"):WaitForChild("Network"):WaitForChild("RemoteEvent"):FireServer(unpack(args))
+end
+
+local function RunAutoTutorial()
+    if TutorialRunning then
+        Rayfield:Notify({
+            Title = "⚠️ Warning",
+            Content = "Tutorial already running!",
+            Duration = 3,
+            Image = 4483362458
+        })
+        return
+    end
+    
+    TutorialRunning = true
+    getgenv().TutorialRunning = true
+    
+    Rayfield:Notify({
+        Title = "📚 AutoTutorial Started",
+        Content = "Starting tutorial sequence...",
+        Duration = 3,
+        Image = 4483362458
+    })
+    
+    task.spawn(function()
+        -- Step 1: Talk to Kintoki
+        print("📚 Step 1: Talking to Kintoki...")
+        TalkToKintoki()
+        task.wait(2)
+        
+        -- Step 2: Mission 1 - Chạy TẤT CẢ Division từ 1-6
+        print("📚 Step 2: Starting Mission 1 for ALL Divisions (1-6)...")
+        for divisionNum = 1, 6 do
+            print("   → Talking to Division Captain " .. divisionNum .. "...")
+            DoMission1(divisionNum)
+            task.wait(1)
+        end
+        task.wait(2)
+        
+        -- Step 3: Complete Mission 1
+        print("📚 Step 3: Completing Mission 1...")
+        CompleteMission1()
+        task.wait(2)
+        
+        -- Step 4: Mission 2
+        print("📚 Step 4: Starting Mission 2...")
+        DoMission2()
+        task.wait(3)
+        
+        -- Step 5: Complete Mission 2
+        print("📚 Step 5: Completing Mission 2...")
+        CompleteMission2()
+        task.wait(2)
+        
+        -- Step 6: Mission 3
+        print("📚 Step 6: Starting Mission 3...")
+        DoMission3()
+        task.wait(2)
+        
+        -- Step 7: Complete Mission 3
+        print("📚 Step 7: Completing Mission 3...")
+        CompleteMission3()
+        task.wait(3)  -- Tăng delay lên 3 giây
+        
+        -- Step 8: Join Division
+        print("📚 Step 8: Joining Division " .. SelectedDivision .. "...")
+        print("   → Sending JoinDivision event with Args = " .. SelectedDivision)
+        JoinDivision(SelectedDivision)
+        task.wait(2)
+        
+        TutorialRunning = false
+        getgenv().TutorialRunning = false
+        
+        Rayfield:Notify({
+            Title = "✅ Tutorial Complete",
+            Content = "All divisions completed! Joined Division " .. SelectedDivision,
+            Duration = 5,
+            Image = 4483362458
+        })
+        
+        print("✅ AutoTutorial completed successfully!")
+    end)
+end
+
+-- Save/Load Functions
+local function SaveSettings()
+    pcall(function()
+        writefile("NgoQuangNam_Settings.json", HttpService:JSONEncode(Settings))
+    end)
+end
+
+local function LoadSettings()
+    if isfile("NgoQuangNam_Settings.json") then
+        local success, result = pcall(function()
+            return HttpService:JSONDecode(readfile("NgoQuangNam_Settings.json"))
+        end)
+        if success and result then
+            for k, v in pairs(DefaultSettings) do
+                if result[k] == nil then
+                    result[k] = v
+                end
+            end
+            Settings = result
+            
+            if not Settings.TPPosition or type(Settings.TPPosition) ~= "table" then
+                Settings.TPPosition = {X = -2495, Y = 5, Z = -872}
+            end
+            
+            if not Settings.WeaponIDs or type(Settings.WeaponIDs) ~= "table" then
+                Settings.WeaponIDs = {
+                    Kasaka = "44704e91-ff1b-4ab6-9503-d191d3d75b18",
+                    Nail = "fea1f19b-b3b7-472f-907e-1b5d3574908c"
+                }
+            end
+            
+            if Settings.TutorialDivision then
+                SelectedDivision = Settings.TutorialDivision
+            end
+        end
+    end
+end
+
+local function SaveFoundServers()
+    if Settings.SaveFoundServers then
+        pcall(function()
+            writefile("NgoQuangNam_Servers.json", HttpService:JSONEncode(FoundServers))
+        end)
+    end
+end
+
+local function LoadFoundServers()
+    if isfile("NgoQuangNam_Servers.json") then
+        local success, result = pcall(function()
+            return HttpService:JSONDecode(readfile("NgoQuangNam_Servers.json"))
+        end)
+        if success and result then
+            FoundServers = result
+        end
+    end
+end
+
+local function SaveServerHistory()
+    pcall(function()
+        writefile("NgoQuangNam_History.json", HttpService:JSONEncode(ServerHistory))
+    end)
+end
+
+local function LoadServerHistory()
+    if isfile("NgoQuangNam_History.json") then
+        local success, result = pcall(function()
+            return HttpService:JSONDecode(readfile("NgoQuangNam_History.json"))
+        end)
+        if success and result then
+            ServerHistory = result
+        end
+    end
+end
+
+local function SaveBlacklist()
+    pcall(function()
+        writefile("NgoQuangNam_Blacklist.json", HttpService:JSONEncode(BlacklistedServers))
+    end)
+end
+
+local function LoadBlacklist()
+    if isfile("NgoQuangNam_Blacklist.json") then
+        local success, result = pcall(function()
+            return HttpService:JSONDecode(readfile("NgoQuangNam_Blacklist.json"))
+        end)
+        if success and result then
+            BlacklistedServers = result
+        end
+    end
+end
+
+local function AddToServerHistory(jobId, hasGunDevil)
+    for i, server in ipairs(ServerHistory) do
+        if server.JobId == jobId then
+            ServerHistory[i].LastVisit = os.date("%Y-%m-%d %H:%M:%S")
+            ServerHistory[i].VisitCount = (server.VisitCount or 1) + 1
+            if hasGunDevil then
+                ServerHistory[i].HasGunDevil = true
+            end
+            SaveServerHistory()
+            return
+        end
+    end
+    
+    local serverInfo = {
+        JobId = jobId,
+        FirstVisit = os.date("%Y-%m-%d %H:%M:%S"),
+        LastVisit = os.date("%Y-%m-%d %H:%M:%S"),
+        VisitCount = 1,
+        HasGunDevil = hasGunDevil or false
+    }
+    
+    table.insert(ServerHistory, 1, serverInfo)
+    
+    if #ServerHistory > 50 then
+        table.remove(ServerHistory, #ServerHistory)
+    end
+    
+    SaveServerHistory()
+end
+
+-- Get player parts from Entities
+local function GetPlayerPartsFromEntities()
+    local playerNames = {}
+    local partLookup = {}
+    
+    -- List of names to exclude (NPCs, dummies, devils)
+    local excludePatterns = {
+        "PunchingBag",
+        "Devil",
+        "Gun Devil",
+        "Dummy",
+        "NPC",
+        "Bot"
+    }
+    
+    local function shouldExclude(name)
+        -- Check if name matches any exclude pattern
+        for _, pattern in ipairs(excludePatterns) do
+            if string.find(name, pattern) then
+                return true
+            end
+        end
+        return false
+    end
+    
+    pcall(function()
+        local World = workspace:FindFirstChild("World")
+        if not World then return end
+        
+        local Entities = World:FindFirstChild("Entities")
+        if not Entities then return end
+        
+        for _, object in pairs(Entities:GetChildren()) do
+            local playerName = object.Name
+            
+            -- Skip if name matches exclude patterns
+            if not shouldExclude(playerName) then
+                local position = nil
+                
+                if object:IsA("BasePart") then
+                    position = object.Position
+                elseif object:IsA("Model") then
+                    local primaryPart = object.PrimaryPart
+                    if primaryPart then
+                        position = primaryPart.Position
+                    else
+                        for _, child in pairs(object:GetDescendants()) do
+                            if child:IsA("BasePart") then
+                                position = child.Position
+                                break
+                            end
+                        end
+                    end
+                else
+                    for _, child in pairs(object:GetDescendants()) do
+                        if child:IsA("BasePart") then
+                            position = child.Position
+                            break
+                        end
+                    end
+                end
+                
+                if position then
+                    table.insert(playerNames, playerName)
+                    partLookup[playerName] = {
+                        Object = object,
+                        Position = position,
+                        Type = object.ClassName
+                    }
+                end
+            end
+        end
+    end)
+    
+    return playerNames, partLookup
+end
+
+-- Teleport to player
+local function TeleportToPlayer(playerName, shouldRefresh)
+    local success, result = pcall(function()
+        if not playerName or playerName == "" then
+            return false, "Invalid player name"
+        end
+        
+        local _, freshPlayerParts = GetPlayerPartsFromEntities()
+        
+        local partInfo = freshPlayerParts[playerName]
+        if not partInfo or not partInfo.Position then
+            return false, "Player not found: " .. tostring(playerName)
+        end
+        
+        local localCharacter = LocalPlayer.Character
+        if not localCharacter then
+            return false, "Local character not found"
+        end
+        
+        local localHRP = localCharacter:FindFirstChild("HumanoidRootPart")
+        if not localHRP then
+            return false, "HumanoidRootPart not found"
+        end
+        
+        local offset = Vector3.new(0, 3, 5)
+        local targetPos = partInfo.Position + offset
+        
+        localHRP.CFrame = CFrame.new(targetPos)
+        return true, "Success"
+    end)
+    
+    if not success then
+        warn("❌ Teleport error: " .. tostring(result))
+        return false
+    end
+    
+    return result
+end
+
+-- SMOOTH AUTO TP BEHIND PLAYER (NO JITTER)
+local function StartAutoTPBehind()
+    if AutoTPBehindConnection then
+        AutoTPBehindConnection:Disconnect()
+    end
+    
+    AutoTPBehindEnabled = true
+    getgenv().AutoTPBehindEnabled = true
+    
+    AutoTPBehindConnection = RunService.Heartbeat:Connect(function()
+        if not AutoTPBehindEnabled or not SelectedPlayerName then return end
+        
+        pcall(function()
+            local _, freshPlayerParts = GetPlayerPartsFromEntities()
+            local partInfo = freshPlayerParts[SelectedPlayerName]
+            
+            if not partInfo or not partInfo.Position then return end
+            
+            local localCharacter = LocalPlayer.Character
+            if not localCharacter then return end
+            
+            local localHRP = localCharacter:FindFirstChild("HumanoidRootPart")
+            if not localHRP then return end
+            
+            local targetPos = partInfo.Position
+            local targetObject = partInfo.Object
+            
+            local behindOffset = 5
+            local targetCFrame = CFrame.new(targetPos)
+            
+            if targetObject and targetObject:IsA("BasePart") then
+                targetCFrame = targetObject.CFrame
+            elseif targetObject and targetObject:IsA("Model") then
+                local primaryPart = targetObject.PrimaryPart
+                if primaryPart then
+                    targetCFrame = primaryPart.CFrame
+                else
+                    for _, child in pairs(targetObject:GetDescendants()) do
+                        if child:IsA("BasePart") then
+                            targetCFrame = child.CFrame
+                            break
+                        end
+                    end
+                end
+            end
+            
+            local behindPosition = targetCFrame * CFrame.new(0, 0, behindOffset)
+            localHRP.CFrame = behindPosition
+        end)
+    end)
+    
+    getgenv().AutoTPBehindConnection = AutoTPBehindConnection
+end
+
+local function StopAutoTPBehind()
+    AutoTPBehindEnabled = false
+    getgenv().AutoTPBehindEnabled = false
+    if AutoTPBehindConnection then
+        AutoTPBehindConnection:Disconnect()
+        AutoTPBehindConnection = nil
+    end
+    getgenv().AutoTPBehindConnection = nil
+end
+
+-- AUTO TP BELOW PLAYER (LOOKING UP)
+local function StartAutoTPBelow()
+    if AutoTPBelowConnection then
+        AutoTPBelowConnection:Disconnect()
+    end
+    
+    AutoTPBelowEnabled = true
+    getgenv().AutoTPBelowEnabled = true
+    
+    AutoTPBelowConnection = RunService.Heartbeat:Connect(function()
+        if not AutoTPBelowEnabled or not SelectedPlayerName then return end
+        
+        pcall(function()
+            local _, freshPlayerParts = GetPlayerPartsFromEntities()
+            local partInfo = freshPlayerParts[SelectedPlayerName]
+            
+            if not partInfo or not partInfo.Position then return end
+            
+            local localCharacter = LocalPlayer.Character
+            if not localCharacter then return end
+            
+            local localHRP = localCharacter:FindFirstChild("HumanoidRootPart")
+            if not localHRP then return end
+            
+            local targetPos = partInfo.Position
+            
+            -- Teleport phía dưới (-Y direction)
+            local belowOffset = 5
+            local belowPosition = targetPos - Vector3.new(0, belowOffset, 0)
+            
+            -- Tạo CFrame hướng lên trên (LookAt target)
+            local lookAtCFrame = CFrame.lookAt(belowPosition, targetPos)
+            
+            localHRP.CFrame = lookAtCFrame
+        end)
+    end)
+    
+    getgenv().AutoTPBelowConnection = AutoTPBelowConnection
+end
+
+local function StopAutoTPBelow()
+    AutoTPBelowEnabled = false
+    getgenv().AutoTPBelowEnabled = false
+    if AutoTPBelowConnection then
+        AutoTPBelowConnection:Disconnect()
+        AutoTPBelowConnection = nil
+    end
+    getgenv().AutoTPBelowConnection = nil
+end
+
+local function TeleportToPosition(position)
+    local character = LocalPlayer.Character
+    if character then
+        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+        if humanoidRootPart then
+            local targetPos = position
+            if type(position) == "table" then
+                targetPos = Vector3.new(position.X or 0, position.Y or 0, position.Z or 0)
+            end
+            humanoidRootPart.CFrame = CFrame.new(targetPos)
+            return true
+        end
+    end
+    return false
+end
+
+local function StartAutoTP()
+    if TPConnection then
+        TPConnection:Disconnect()
+    end
+    
+    AutoTPEnabled = true
+    getgenv().AutoTPEnabled = true
+    
+    local function waitForCharacter()
+        local character = LocalPlayer.Character
+        if character then
+            local hrp = character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                return true
+            end
+        end
+        return false
+    end
+    
+    TPConnection = RunService.Heartbeat:Connect(function()
+        if AutoTPEnabled and Settings.AutoTP then
+            if waitForCharacter() then
+                pcall(function()
+                    local targetPos = GetTPVector3()
+                    TeleportToPosition(targetPos)
+                end)
+            end
+        end
+    end)
+    
+    getgenv().TPConnection = TPConnection
+end
+
+local function StopAutoTP()
+    AutoTPEnabled = false
+    getgenv().AutoTPEnabled = false
+    if TPConnection then
+        TPConnection:Disconnect()
+        TPConnection = nil
+    end
+    getgenv().TPConnection = nil
+end
+
+local function CheckForGunDevil()
+    local success, result = pcall(function()
+        local World = workspace:FindFirstChild("World")
+        if World then
+            local Entities = World:FindFirstChild("Entities")
+            if Entities then
+                local GunDevil = Entities:FindFirstChild("Gun Devil")
+                if GunDevil then
+                    return true
+                end
+            end
+        end
+        return false
+    end)
+    
+    return success and result
+end
+
+local function GetServerList()
+    local servers = {}
+    local cursor = ""
+    local attempts = 0
+    local maxAttempts = 3
+    
+    repeat
+        local url = string.format(
+            "https://games.roblox.com/v1/games/%s/servers/Public?sortOrder=Asc&limit=100&cursor=%s",
+            PlaceId,
+            cursor
+        )
+        
+        local success, result = pcall(function()
+            return game:HttpGet(url)
+        end)
+        
+        if success then
+            local parseSuccess, data = pcall(function()
+                return HttpService:JSONDecode(result)
+            end)
+            
+            if parseSuccess and data and data.data then
+                for _, server in pairs(data.data) do
+                    if server.playing < server.maxPlayers and server.id ~= CurrentJobId then
+                        local isBlacklisted = false
+                        for _, blacklistedId in pairs(BlacklistedServers) do
+                            if server.id == blacklistedId then
+                                isBlacklisted = true
+                                break
+                            end
+                        end
+                        
+                        if not isBlacklisted then
+                            table.insert(servers, server.id)
+                        end
+                    end
+                end
+                
+                cursor = data.nextPageCursor or ""
+            else
+                break
+            end
+        else
+            attempts = attempts + 1
+            if attempts >= maxAttempts then
+                break
+            end
+            task.wait(1)
+        end
+    until cursor == "" or attempts >= maxAttempts
+    
+    return servers
+end
+
+local function ServerHop()
+    if not getgenv().GunDevilFinderRunning then
+        return
+    end
+    
+    pcall(function()
+        table.insert(BlacklistedServers, CurrentJobId)
+        SaveBlacklist()
+        
+        local servers = GetServerList()
+        
+        if #servers > 0 then
+            local randomServer = servers[math.random(1, #servers)]
+            
+            Rayfield:Notify({
+                Title = "⭐ Server Hopping",
+                Content = "Joining new server...",
+                Duration = 3,
+                Image = 4483362458
+            })
+            
+            task.wait(Settings.TeleportDelay)
+            
+            local teleportSuccess = pcall(function()
+                TeleportService:TeleportToPlaceInstance(PlaceId, randomServer, LocalPlayer)
+            end)
+            
+            if not teleportSuccess then
+                task.wait(5)
+                if getgenv().GunDevilFinderRunning then
+                    ServerHop()
+                end
+            end
+        else
+            Rayfield:Notify({
+                Title = "❌ Error",
+                Content = "No servers available!",
+                Duration = 5,
+                Image = 4483362458
+            })
+            IsHopping = false
+            getgenv().IsHopping = false
+            Settings.AutoHop = false
+            SaveSettings()
+        end
+    end)
+end
+
+local function RejoinServer()
+    Rayfield:Notify({
+        Title = "🔄 Rejoining",
+        Content = "Rejoining current server...",
+        Duration = 3,
+        Image = 4483362458
+    })
+    
+    task.wait(1)
+    
+    pcall(function()
+        TeleportService:TeleportToPlaceInstance(PlaceId, CurrentJobId, LocalPlayer)
+    end)
+end
+
+local function OnGunDevilFound()
+    GunDevilInServer = true
+    
+    local serverInfo = {
+        JobId = CurrentJobId,
+        Time = os.date("%Y-%m-%d %H:%M:%S")
+    }
+    
+    table.insert(FoundServers, serverInfo)
+    SaveFoundServers()
+    
+    AddToServerHistory(CurrentJobId, true)
+    
+    Rayfield:Notify({
+        Title = "🎯 Gun Devil Found!",
+        Content = "Found in current server!",
+        Duration = 5,
+        Image = 4483362458
+    })
+    
+    IsHopping = false
+    getgenv().IsHopping = false
+    Settings.AutoHop = false
+    SaveSettings()
+    
+    if Settings.AutoAcceptChange then
+        task.wait(2)
+        ServerHop()
+    end
+end
+
+-- Load saved data
+LoadSettings()
+LoadFoundServers()
+LoadBlacklist()
+LoadServerHistory()
+
+if Settings.WeaponIDs then
+    WeaponIDs = Settings.WeaponIDs
+end
+
+if Settings.AutoSaveHistory then
+    AddToServerHistory(CurrentJobId, false)
+end
+
+if Settings.AutoTP then
+    StartAutoTP()
+end
+
+if Settings.WeaponSwitch then
+    WeaponSwitchEnabled = true
+    getgenv().WeaponSwitchEnabled = true
+    print("⚔️ Weapon Switch Auto-Enabled!")
+end
+
+-- Handle character respawn/reload
+LocalPlayer.CharacterAdded:Connect(function(character)
+    task.wait(1)
+    
+    if Settings.AutoTP and AutoTPEnabled then
+        task.wait(0.5)
+        if not TPConnection or not TPConnection.Connected then
+            StartAutoTP()
+        end
+    end
+    
+    if AutoTPBehindEnabled and SelectedPlayerName then
+        task.wait(0.5)
+        if not AutoTPBehindConnection or not AutoTPBehindConnection.Connected then
+            StartAutoTPBehind()
+        end
+    end
+    
+    if AutoTPBelowEnabled and SelectedPlayerName then
+        task.wait(0.5)
+        if not AutoTPBelowConnection or not AutoTPBelowConnection.Connected then
+            StartAutoTPBelow()
+        end
+    end
+end)
+
+-- WEAPON SWITCH KEYBIND (G KEY)
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    if input.KeyCode == Enum.KeyCode.G then
+        ToggleWeapon()
+    end
+end)
+
+-- UI Elements - Main Tab
+local StatusLabel = MainTab:CreateLabel("📊 Status: Idle")
+local FoundLabel = MainTab:CreateLabel("📝 Found Servers: " .. #FoundServers)
+local GunDevilStatusLabel = MainTab:CreateLabel("🎯 Gun Devil in Server: No")
+local HistoryLabel = MainTab:CreateLabel("📚 Server History: " .. #ServerHistory)
+
+MainTab:CreateSection("🔍 Server Hopping")
+
+local AutoHopToggle = MainTab:CreateToggle({
+    Name = "🚀 Auto Server Hop",
+    CurrentValue = Settings.AutoHop,
+    Flag = "AutoHop",
+    Callback = function(Value)
+        IsHopping = Value
+        getgenv().IsHopping = Value
+        Settings.AutoHop = Value
+        SaveSettings()
+        
+        if Value then
+            StatusLabel:Set("📊 Status: Searching for Gun Devil...")
+            
+            if CheckForGunDevil() then
+                OnGunDevilFound()
+                FoundLabel:Set("📝 Found Servers: " .. #FoundServers)
+                GunDevilStatusLabel:Set("🎯 Gun Devil in Server: Yes ✅")
+            else
+                task.spawn(function()
+                    task.wait(2)
+                    ServerHop()
+                end)
+            end
+        else
+            StatusLabel:Set("📊 Status: Stopped")
+        end
+    end
+})
+
+MainTab:CreateSection("⚡ Quick Actions")
+
+AcceptChangeButton = MainTab:CreateButton({
+    Name = "🔄 Change Server",
+    Callback = function()
+        Rayfield:Notify({
+            Title = "🔄 Changing Server",
+            Content = "Leaving current server...",
+            Duration = 3,
+            Image = 4483362458
+        })
+        
+        table.insert(BlacklistedServers, CurrentJobId)
+        SaveBlacklist()
+        
+        task.wait(1)
+        ServerHop()
+    end
+})
+
+local CheckButton = MainTab:CreateButton({
+    Name = "🔎 Check Current Server",
+    Callback = function()
+        if CheckForGunDevil() then
+            OnGunDevilFound()
+            FoundLabel:Set("📝 Found Servers: " .. #FoundServers)
+            GunDevilStatusLabel:Set("🎯 Gun Devil in Server: Yes ✅")
+        else
+            Rayfield:Notify({
+                Title = "❌ Not Found",
+                Content = "Gun Devil not in this server",
+                Duration = 3,
+                Image = 4483362458
+            })
+            GunDevilStatusLabel:Set("🎯 Gun Devil in Server: No ❌")
+        end
+    end
+})
+
+local SaveCurrentButton = MainTab:CreateButton({
+    Name = "💾 Save Current Server",
+    Callback = function()
+        AddToServerHistory(CurrentJobId, GunDevilInServer)
+        HistoryLabel:Set("📚 Server History: " .. #ServerHistory)
+        Rayfield:Notify({
+            Title = "✅ Saved",
+            Content = "Current server saved to history!",
+            Duration = 3,
+            Image = 4483362458
+        })
+    end
+})
+
+-- Players Tab - BUTTON-BASED PLAYER SELECTION (CLEANER)
+PlayersTab:CreateSection("👥 Player Selection")
+
+local PlayerCountLabel = PlayersTab:CreateLabel("👥 Players: Checking...")
+
+local function CreatePlayerButtons()
+    local playerNames, _ = GetPlayerPartsFromEntities()
+    CurrentPlayerList = playerNames
+    PlayerCountLabel:Set("👥 Players: " .. #playerNames)
+    
+    if #playerNames == 0 then
+        return
+    end
+    
+    -- Set first player as default
+    if not SelectedPlayerName or SelectedPlayerName == "" then
+        SelectedPlayerName = playerNames[1]
+    end
+    
+    -- Create player buttons (max 15 to avoid UI clutter)
+    local maxButtons = math.min(#playerNames, 15)
+    
+    for i = 1, maxButtons do
+        local playerName = playerNames[i]
+        
+        local button = PlayersTab:CreateButton({
+            Name = "⚡ " .. playerName,
+            Callback = function()
+                SelectedPlayerName = playerName
+                SelectedPlayerIndex = i
+                
+                if SelectedPlayerLabel then
+                    SelectedPlayerLabel:Set("👤 Selected: " .. playerName)
+                end
+                
+                -- INSTANT TELEPORT ON CLICK
+                local success, message = TeleportToPlayer(playerName, true)
+                
+                if success then
+                    Rayfield:Notify({
+                        Title = "⚡ Teleported",
+                        Content = "→ " .. playerName,
+                        Duration = 1.5,
+                        Image = 4483362458
+                    })
+                else
+                    Rayfield:Notify({
+                        Title = "❌ Failed",
+                        Content = "Player not found. Refresh!",
+                        Duration = 2,
+                        Image = 4483362458
+                    })
+                end
+            end
+        })
+        
+        table.insert(PlayerButtonsContainer, button)
+    end
+    
+    if #playerNames > 15 then
+        PlayersTab:CreateLabel("⚠️ Showing first 15 players")
+    end
+end
+
+-- Initial player button creation
+CreatePlayerButtons()
+
+local RefreshPlayersButton = PlayersTab:CreateButton({
+    Name = "🔄 Refresh Player List",
+    Callback = function()
+        local playerNames, _ = GetPlayerPartsFromEntities()
+        CurrentPlayerList = playerNames
+        
+        if #playerNames > 0 then
+            Rayfield:Notify({
+                Title = "🔄 Refreshed",
+                Content = "Found " .. #playerNames .. " players. Reload UI to update buttons.",
+                Duration = 4,
+                Image = 4483362458
+            })
+        else
+            Rayfield:Notify({
+                Title = "⚠️ No Players",
+                Content = "No player parts found",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+PlayersTab:CreateSection("✍️ Manual Player Selection")
+
+PlayersTab:CreateInput({
+    Name = "Type Player Name Here",
+    PlaceholderText = "Enter exact player name",
+    RemoveTextAfterFocusLost = false,
+    Callback = function(Text)
+        if Text and Text ~= "" then
+            SelectedPlayerName = Text
+            
+            if SelectedPlayerLabel then
+                SelectedPlayerLabel:Set("👤 Selected: " .. Text)
+            end
+            
+            Rayfield:Notify({
+                Title = "✅ Player Set",
+                Content = "Selected: " .. Text,
+                Duration = 2,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+PlayersTab:CreateSection("⚡ Teleport Actions")
+
+SelectedPlayerLabel = PlayersTab:CreateLabel("👤 Selected: " .. (SelectedPlayerName or "None"))
+
+PlayersTab:CreateButton({
+    Name = "⚡ TP To Player",
+    Callback = function()
+        if not SelectedPlayerName or SelectedPlayerName == "" then
+            Rayfield:Notify({
+                Title = "❌ Error",
+                Content = "Type player name first!",
+                Duration = 3,
+                Image = 4483362458
+            })
+            return
+        end
+        
+        local success, message = TeleportToPlayer(SelectedPlayerName, true)
+        
+        if success then
+            Rayfield:Notify({
+                Title = "⚡ Teleported",
+                Content = "→ " .. SelectedPlayerName,
+                Duration = 2,
+                Image = 4483362458
+            })
+        else
+            Rayfield:Notify({
+                Title = "❌ Failed",
+                Content = "Player not found. Check spelling!",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+PlayersTab:CreateSection("🔥 Auto Follow")
+
+local AutoTPBehindToggle = PlayersTab:CreateToggle({
+    Name = "🔥 AutoFollow Behind",
+    CurrentValue = false,
+    Flag = "AutoFollowBehind",
+    Callback = function(Value)
+        if Value then
+            if not SelectedPlayerName or SelectedPlayerName == "" then
+                Rayfield:Notify({
+                    Title = "❌ Error",
+                    Content = "Select a player first!",
+                    Duration = 3,
+                    Image = 4483362458
+                })
+                return
+            end
+            
+            -- Stop AutoFollow Below if running
+            if AutoTPBelowEnabled then
+                StopAutoTPBelow()
+            end
+            
+            StartAutoTPBehind()
+            Rayfield:Notify({
+                Title = "🔥 Following Behind",
+                Content = SelectedPlayerName,
+                Duration = 3,
+                Image = 4483362458
+            })
+        else
+            StopAutoTPBehind()
+            Rayfield:Notify({
+                Title = "⏸️ Stopped",
+                Content = "Stopped following",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+local AutoTPBelowToggle = PlayersTab:CreateToggle({
+    Name = "⬇️ AutoFollow Below (Look Up)",
+    CurrentValue = false,
+    Flag = "AutoFollowBelow",
+    Callback = function(Value)
+        if Value then
+            if not SelectedPlayerName or SelectedPlayerName == "" then
+                Rayfield:Notify({
+                    Title = "❌ Error",
+                    Content = "Select a player first!",
+                    Duration = 3,
+                    Image = 4483362458
+                })
+                return
+            end
+            
+            -- Stop AutoFollow Behind if running
+            if AutoTPBehindEnabled then
+                StopAutoTPBehind()
+            end
+            
+            StartAutoTPBelow()
+            Rayfield:Notify({
+                Title = "⬇️ Following Below",
+                Content = SelectedPlayerName .. " (Looking Up)",
+                Duration = 3,
+                Image = 4483362458
+            })
+        else
+            StopAutoTPBelow()
+            Rayfield:Notify({
+                Title = "⏸️ Stopped",
+                Content = "Stopped following below",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+-- Boss & Gun Locations Tab
+BossGunTab:CreateSection("🔫 Contract Gun Spawn Locations")
+
+BossGunTab:CreateButton({
+    Name = "📍 Gun Spawn 1",
+    Callback = function()
+        local success = TeleportToPosition(Vector3.new(-249, 6, 122))
+        if success then
+            Rayfield:Notify({
+                Title = "✅ Teleported",
+                Content = "Teleported to Gun Spawn 1!",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+BossGunTab:CreateButton({
+    Name = "📍 Gun Spawn 2",
+    Callback = function()
+        local success = TeleportToPosition(Vector3.new(-1465, 6, -359))
+        if success then
+            Rayfield:Notify({
+                Title = "✅ Teleported",
+                Content = "Teleported to Gun Spawn 2!",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+BossGunTab:CreateButton({
+    Name = "📍 Gun Spawn 3",
+    Callback = function()
+        local success = TeleportToPosition(Vector3.new(-2494, 5, -872))
+        if success then
+            Rayfield:Notify({
+                Title = "✅ Teleported",
+                Content = "Teleported to Gun Spawn 3!",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+BossGunTab:CreateSection("💎 Fragment Spawn Locations")
+
+BossGunTab:CreateButton({
+    Name = "📍 Fragment Spawn 1",
+    Callback = function()
+        TeleportToPosition(Vector3.new(-2503, 5, 107))
+    end
+})
+
+BossGunTab:CreateButton({
+    Name = "📍 Fragment Spawn 2",
+    Callback = function()
+        TeleportToPosition(Vector3.new(-445, 5, 1164))
+    end
+})
+
+BossGunTab:CreateButton({
+    Name = "📍 Fragment Spawn 3",
+    Callback = function()
+        TeleportToPosition(Vector3.new(-874, 5, -820))
+    end
+})
+
+BossGunTab:CreateButton({
+    Name = "📍 Fragment Spawn 4",
+    Callback = function()
+        TeleportToPosition(Vector3.new(248, 5, -1072))
+    end
+})
+
+BossGunTab:CreateButton({
+    Name = "📍 Fragment Spawn 5",
+    Callback = function()
+        TeleportToPosition(Vector3.new(-2044, 5, -540))
+    end
+})
+
+BossGunTab:CreateSection("👹 Boss Spawn Locations")
+
+BossGunTab:CreateButton({
+    Name = "📍 Boss Spawn 1",
+    Callback = function()
+        TeleportToPosition(Vector3.new(-1031, 6, -654))
+    end
+})
+
+BossGunTab:CreateButton({
+    Name = "📍 Boss Spawn 2",
+    Callback = function()
+        TeleportToPosition(Vector3.new(-2045, 5, -548))
+    end
+})
+
+BossGunTab:CreateButton({
+    Name = "📍 Boss Spawn 3",
+    Callback = function()
+        TeleportToPosition(Vector3.new(-1929, -1, 344))
+    end
+})
+
+-- Teleport Tab
+TeleportTab:CreateSection("🎯 Gun Devil NPC")
+
+TeleportTab:CreateButton({
+    Name = "🎯 Teleport To Gun Devil NPC",
+    Callback = function()
+        local gunDevilPos = Vector3.new(-2495, 5, -872)
+        TeleportToPosition(gunDevilPos)
+        Rayfield:Notify({
+            Title = "✅ Teleported",
+            Content = "Teleported to Gun Devil NPC!",
+            Duration = 3,
+            Image = 4483362458
+        })
+    end
+})
+
+TeleportTab:CreateSection("🌟 Position Teleport")
+
+TeleportTab:CreateLabel("📍 Target Position: -2495, 5, -872")
+
+local AutoTPToggle = TeleportTab:CreateToggle({
+    Name = "⚡ Auto TP to Position",
+    CurrentValue = Settings.AutoTP,
+    Flag = "AutoTP",
+    Callback = function(Value)
+        Settings.AutoTP = Value
+        SaveSettings()
+        
+        if Value then
+            StartAutoTP()
+            Rayfield:Notify({
+                Title = "⚡ Auto TP Enabled",
+                Content = "Teleporting to position...",
+                Duration = 3,
+                Image = 4483362458
+            })
+        else
+            StopAutoTP()
+            Rayfield:Notify({
+                Title = "⏸️ Auto TP Disabled",
+                Content = "Auto teleport stopped",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+local TPOnceButton = TeleportTab:CreateButton({
+    Name = "🚀 TP Once",
+    Callback = function()
+        local targetPos = GetTPVector3()
+        TeleportToPosition(targetPos)
+        Rayfield:Notify({
+            Title = "✅ Teleported",
+            Content = "Teleported to position!",
+            Duration = 3,
+            Image = 4483362458
+        })
+    end
+})
+
+TeleportTab:CreateSection("⚙️ Custom Position")
+
+TeleportTab:CreateInput({
+    Name = "Position X",
+    PlaceholderText = "Enter X position",
+    RemoveTextAfterFocusLost = false,
+    CurrentValue = tostring(Settings.TPPosition.X),
+    Callback = function(Value)
+        local num = tonumber(Value)
+        if num then
+            Settings.TPPosition.X = num
+            SaveSettings()
+        end
+    end
+})
+
+TeleportTab:CreateInput({
+    Name = "Position Y",
+    PlaceholderText = "Enter Y position",
+    RemoveTextAfterFocusLost = false,
+    CurrentValue = tostring(Settings.TPPosition.Y),
+    Callback = function(Value)
+        local num = tonumber(Value)
+        if num then
+            Settings.TPPosition.Y = num
+            SaveSettings()
+        end
+    end
+})
+
+TeleportTab:CreateInput({
+    Name = "Position Z",
+    PlaceholderText = "Enter Z position",
+    RemoveTextAfterFocusLost = false,
+    CurrentValue = tostring(Settings.TPPosition.Z),
+    Callback = function(Value)
+        local num = tonumber(Value)
+        if num then
+            Settings.TPPosition.Z = num
+            SaveSettings()
+        end
+    end
+})
+
+TeleportTab:CreateButton({
+    Name = "📍 Set Current Position",
+    Callback = function()
+        local character = LocalPlayer.Character
+        if character then
+            local hrp = character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                SetTPVector3(hrp.Position)
+                SaveSettings()
+                Rayfield:Notify({
+                    Title = "✅ Position Saved",
+                    Content = string.format("Saved: %.0f, %.0f, %.0f", hrp.Position.X, hrp.Position.Y, hrp.Position.Z),
+                    Duration = 3,
+                    Image = 4483362458
+                })
+            end
+        end
+    end
+})
+
+-- Server Tab
+ServerTab:CreateSection("📋 Gun Devil Servers")
+
+ServerTab:CreateButton({
+    Name = "📜 View Found Servers",
+    Callback = function()
+        if #FoundServers > 0 then
+            print("=== ⭐ Gun Devil Servers ⭐ ===")
+            for i, server in pairs(FoundServers) do
+                print(string.format("%d. JobId: %s | Time: %s", i, server.JobId, server.Time))
+            end
+            Rayfield:Notify({
+                Title = "📋 Server List",
+                Content = "Check console (F9)",
+                Duration = 3,
+                Image = 4483362458
+            })
+        else
+            Rayfield:Notify({
+                Title = "📭 No Servers",
+                Content = "No servers found yet",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+ServerTab:CreateButton({
+    Name = "🗑️ Clear Found Servers",
+    Callback = function()
+        FoundServers = {}
+        SaveFoundServers()
+        FoundLabel:Set("📝 Found Servers: 0")
+        Rayfield:Notify({
+            Title = "✅ Cleared",
+            Content = "Found servers list cleared!",
+            Duration = 3,
+            Image = 4483362458
+        })
+    end
+})
+
+ServerTab:CreateSection("🚫 Blacklist Management")
+
+ServerTab:CreateButton({
+    Name = "🗑️ Clear Blacklist",
+    Callback = function()
+        BlacklistedServers = {}
+        SaveBlacklist()
+        Rayfield:Notify({
+            Title = "✅ Cleared",
+            Content = "Server blacklist cleared!",
+            Duration = 3,
+            Image = 4483362458
+        })
+    end
+})
+
+ServerTab:CreateSection("📚 Server History")
+
+ServerTab:CreateButton({
+    Name = "📜 View Server History",
+    Callback = function()
+        if #ServerHistory > 0 then
+            print("=== 📚 Server History ===")
+            for i, server in pairs(ServerHistory) do
+                local gunDevilStatus = server.HasGunDevil and "✅ Yes" or "❌ No"
+                print(string.format("%d. JobId: %s | Gun Devil: %s | Visits: %d | Last: %s", 
+                    i, server.JobId, gunDevilStatus, server.VisitCount or 1, server.LastVisit))
+            end
+            Rayfield:Notify({
+                Title = "📚 History",
+                Content = "Check console (F9)",
+                Duration = 3,
+                Image = 4483362458
+            })
+        else
+            Rayfield:Notify({
+                Title = "📭 Empty",
+                Content = "No server history yet",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+ServerTab:CreateButton({
+    Name = "🗑️ Clear History",
+    Callback = function()
+        ServerHistory = {}
+        SaveServerHistory()
+        HistoryLabel:Set("📚 Server History: 0")
+        Rayfield:Notify({
+            Title = "✅ Cleared",
+            Content = "Server history cleared!",
+            Duration = 3,
+            Image = 4483362458
+        })
+    end
+})
+
+-- WEAPON TAB
+WeaponTab:CreateSection("⚔️ Weapon Switching")
+
+WeaponStatusLabel = WeaponTab:CreateLabel("⚔️ Current Weapon: " .. (CurrentWeapon == "Kasaka" and "Kasaka's Fangs" or "Nail Sword"))
+
+local WeaponSwitchToggle = WeaponTab:CreateToggle({
+    Name = "🔥 Enable Weapon Switch (G Key)",
+    CurrentValue = Settings.WeaponSwitch or false,
+    Flag = "WeaponSwitch",
+    Callback = function(Value)
+        WeaponSwitchEnabled = Value
+        getgenv().WeaponSwitchEnabled = Value
+        Settings.WeaponSwitch = Value
+        SaveSettings()
+        
+        if Value then
+            Rayfield:Notify({
+                Title = "⚔️ Weapon Switch Enabled",
+                Content = "Press G to toggle weapons",
+                Duration = 3,
+                Image = 4483362458
+            })
+        else
+            Rayfield:Notify({
+                Title = "⏸️ Weapon Switch Disabled",
+                Content = "G key disabled",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+WeaponTab:CreateSection("🎯 Manual Switch")
+
+WeaponTab:CreateButton({
+    Name = "⚔️ Switch to Kasaka's Fangs",
+    Callback = function()
+        if EquipWeapon("Kasaka") then
+            CurrentWeapon = "Kasaka"
+            WeaponStatusLabel:Set("⚔️ Current Weapon: Kasaka's Fangs")
+            Rayfield:Notify({
+                Title = "⚔️ Equipped",
+                Content = "Kasaka's Fangs",
+                Duration = 2,
+                Image = 4483362458
+            })
+        else
+            Rayfield:Notify({
+                Title = "❌ Failed",
+                Content = "Could not equip weapon",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+WeaponTab:CreateButton({
+    Name = "⚔️ Switch to Nail Sword",
+    Callback = function()
+        if EquipWeapon("Nail") then
+            CurrentWeapon = "Nail"
+            WeaponStatusLabel:Set("⚔️ Current Weapon: Nail Sword")
+            Rayfield:Notify({
+                Title = "⚔️ Equipped",
+                Content = "Nail Sword",
+                Duration = 2,
+                Image = 4483362458
+            })
+        else
+            Rayfield:Notify({
+                Title = "❌ Failed",
+                Content = "Could not equip weapon",
+                Duration = 3,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+WeaponTab:CreateSection("🔧 Weapon IDs Configuration")
+
+WeaponTab:CreateInput({
+    Name = "Kasaka's Fangs ID",
+    PlaceholderText = "Enter Kasaka weapon ID",
+    RemoveTextAfterFocusLost = false,
+    CurrentValue = Settings.WeaponIDs.Kasaka,
+    Callback = function(Text)
+        if Text and Text ~= "" then
+            Settings.WeaponIDs.Kasaka = Text
+            WeaponIDs.Kasaka = Text
+            SaveSettings()
+            Rayfield:Notify({
+                Title = "✅ Updated",
+                Content = "Kasaka ID updated",
+                Duration = 2,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+WeaponTab:CreateInput({
+    Name = "Nail Sword ID",
+    PlaceholderText = "Enter Nail weapon ID",
+    RemoveTextAfterFocusLost = false,
+    CurrentValue = Settings.WeaponIDs.Nail,
+    Callback = function(Text)
+        if Text and Text ~= "" then
+            Settings.WeaponIDs.Nail = Text
+            WeaponIDs.Nail = Text
+            SaveSettings()
+            Rayfield:Notify({
+                Title = "✅ Updated",
+                Content = "Nail ID updated",
+                Duration = 2,
+                Image = 4483362458
+            })
+        end
+    end
+})
+
+WeaponTab:CreateButton({
+    Name = "🔄 Reset Weapon IDs",
+    Callback = function()
+        Settings.WeaponIDs = {
+            Kasaka = "44704e91-ff1b-4ab6-9503-d191d3d75b18",
+            Nail = "fea1f19b-b3b7-472f-907e-1b5d3574908c"
+        }
+        WeaponIDs = Settings.WeaponIDs
+        SaveSettings()
+        Rayfield:Notify({
+            Title = "✅ Reset",
+            Content = "Weapon IDs reset to defaults",
+            Duration = 3,
+            Image = 4483362458
+        })
+    end
+})
+
+-- AUTO TUTORIAL TAB
+AutoTutorialTab:CreateSection("📚 Tutorial Settings")
+
+AutoTutorialTab:CreateDropdown({
+    Name = "🎯 Select Division (1-6)",
+    Options = {"1", "2", "3", "4", "5", "6"},
+    CurrentOption = "1",
+    Flag = "DivisionDropdown",
+    Callback = function(Option)
+        pcall(function()
+            SelectedDivision = tonumber(Option) or 1
+            Settings.TutorialDivision = SelectedDivision
+            SaveSettings()
+            Rayfield:Notify({
+                Title = "✅ Division Set",
+                Content = "Division " .. tostring(Option) .. " selected",
+                Duration = 2,
+                Image = 4483362458
+            })
+        end)
+    end
+})
+
+AutoTutorialTab:CreateSection("🚀 Auto Tutorial")
+
+AutoTutorialTab:CreateButton({
+    Name = "🎯 Start AutoTutorial",
+    Callback = function()
+        RunAutoTutorial()
+    end
+})
+
+-- Settings Tab
+SettingsTab:CreateSection("⚙️ Auto Settings")
+
+SettingsTab:CreateToggle({
+    Name = "📚 Auto Save Server History",
+    CurrentValue = Settings.AutoSaveHistory,
+    Flag = "AutoSaveHistory",
+    Callback = function(Value)
+        Settings.AutoSaveHistory = Value
+        SaveSettings()
+    end
+})
+
+SettingsTab:CreateToggle({
+    Name = "💾 Save Found Servers",
+    CurrentValue = Settings.SaveFoundServers,
+    Flag = "SaveFoundServers",
+    Callback = function(Value)
+        Settings.SaveFoundServers = Value
+        SaveSettings()
+    end
+})
+
+SettingsTab:CreateSection("⏱️ Teleport Settings")
+
+SettingsTab:CreateSlider({
+    Name = "⏱️ Teleport Delay (seconds)",
+    Range = {1, 10},
+    Increment = 1,
+    CurrentValue = Settings.TeleportDelay,
+    Flag = "TeleportDelay",
+    Callback = function(Value)
+        Settings.TeleportDelay = Value
+        SaveSettings()
+    end
+})
+
+SettingsTab:CreateSection("🔄 Reset Settings")
+
+SettingsTab:CreateButton({
+    Name = "🔄 Reset All Settings",
+    Callback = function()
+        Settings = {}
+        for k, v in pairs(DefaultSettings) do
+            Settings[k] = v
+        end
+        SaveSettings()
+        Rayfield:Notify({
+            Title = "✅ Reset",
+            Content = "All settings reset to defaults!",
+            Duration = 3,
+            Image = 4483362458
+        })
+    end
+})
+
+-- Auto check on join
+task.spawn(function()
+    task.wait(5)
+    
+    if not getgenv().GunDevilFinderRunning then return end
+    
+    if CheckForGunDevil() then
+        OnGunDevilFound()
+        FoundLabel:Set("📝 Found Servers: " .. #FoundServers)
+        GunDevilStatusLabel:Set("🎯 Gun Devil in Server: Yes ✅")
+    elseif Settings.AutoHop then
+        IsHopping = true
+        getgenv().IsHopping = true
+        task.wait(2)
+        ServerHop()
+    end
+end)
+
+-- Cleanup on UI close
+game:GetService("CoreGui").DescendantRemoving:Connect(function(descendant)
+    if descendant == getgenv().GunDevilFinderUI then
+        print("🔄 Cleaning up on UI close...")
+        
+        -- Stop all features
+        StopAutoTP()
+        StopAutoTPBehind()
+        StopAutoTPBelow()
+        
+        getgenv().GunDevilFinderRunning = false
+        getgenv().IsHopping = false
+        getgenv().WeaponSwitchEnabled = false
+        getgenv().TutorialRunning = false
+        getgenv().AutoTPEnabled = false
+        getgenv().AutoTPBehindEnabled = false
+        getgenv().AutoTPBelowEnabled = false
+        
+        print("✅ Cleanup complete!")
+    end
+end)
+
+Rayfield:LoadConfiguration()
+print("⭐ Ngô Quang Nam - Gun Devil Finder V5.1 FIXED! ⭐")
+print("📚 Server auto-saved to history: " .. CurrentJobId)
+print("✅ AutoTutorial: FIXED CompleteMission2 & CompleteMission3!")
+print("🔧 CompleteMission2: Now uses 'The Induction: Part 3'")
+print("🔧 CompleteMission3: Now uses 'The Induction: Part 3'")
+print("👥 Players Tab: Button-based selection (click = instant TP)")
+print("🔄 Auto-cleanup: All features stop on re-execute")
+print("⚔️ Weapon Switch: " .. (WeaponSwitchEnabled and "ENABLED" or "DISABLED"))
+print("⌨️ Press G to toggle weapons!")
+print("✅ Ready to use!")
